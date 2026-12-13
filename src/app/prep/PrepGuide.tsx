@@ -4,7 +4,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import type { Person, Station } from "@/lib/types";
 import { stationLabel } from "@/lib/equipment";
 import { formatClock, formatMinutes, type GroupedPrep, type Schedule, type ScheduledTask } from "@/lib/planner/schedule";
-import { Avatar } from "@/components/ui";
+import { Avatar } from "@/components/Avatar";
 
 
 const PROGRESS_EVENT = "miam-prep-progress";

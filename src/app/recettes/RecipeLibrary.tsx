@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CATEGORIES, type Category, type Person, type RecipeSummary } from "@/lib/types";
-import { Avatar } from "@/components/ui";
+import { Avatar } from "@/components/Avatar";
 import { RecipePhoto } from "@/components/RecipePhoto";
 import { SearchIcon } from "@/components/icons";
 import { formatMinutes } from "@/lib/planner/schedule";

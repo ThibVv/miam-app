@@ -3,21 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { fetchRecipePhoto, removeRecipePhoto, setUploadedPhoto } from "@/app/actions";
 import { createClient } from "@/lib/supabase/client";
-
-/** Côté le plus long d'une photo envoyée : assez pour l'écran, léger pour le stockage. */
-const MAX_SIDE = 1280;
-
-/** Réduit la photo dans le téléphone avant l'envoi : une photo d'appareil fait souvent 4 à 8 Mo. */
-async function shrink(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const ratio = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * ratio);
-  canvas.height = Math.round(bitmap.height * ratio);
-  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("conversion"))), "image/jpeg", 0.82));
-}
+import { shrinkImage } from "@/lib/images/shrink";
 
 /** Choisir la photo d'une recette : la sienne (galerie ou appareil photo), ou une proposition d'Unsplash. */
 export function RecipePhotoButton({ recipeId, householdId, hasPhoto }: { recipeId: string; householdId: string; hasPhoto: boolean }) {
@@ -32,7 +18,7 @@ export function RecipePhotoButton({ recipeId, householdId, hasPhoto }: { recipeI
     setError(null);
     setUploading(true);
     try {
-      const blob = await shrink(file);
+      const blob = await shrinkImage(file);
       const path = `${householdId}/${recipeId}-${Date.now()}.jpg`;
       const { error: sent } = await createClient().storage.from("recipe-photos").upload(path, blob, { contentType: "image/jpeg" });
       if (sent) throw new Error(sent.message);

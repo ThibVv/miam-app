@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { addDishToWeek, completeWeekAuto, searchMood, type MoodResult } from "@/app/actions";
+import { addDishToWeek, completeWeekAuto, searchMood, setWeekSkipSlots, type MoodResult } from "@/app/actions";
+import { HomeMealsGrid, type SkipSlot } from "@/components/HomeMealsGrid";
 import { DAYS, MEAL_SLOTS, type Person } from "@/lib/types";
 import { formatScale } from "@/lib/planner/shopping";
-import { Avatar } from "@/components/ui";
+import { Avatar } from "@/components/Avatar";
 import { RecipePhoto } from "@/components/RecipePhoto";
 import { PlusIcon, SearchIcon } from "@/components/icons";
 
@@ -26,12 +27,14 @@ export function MoodComposer({
   occupied,
   inPlan,
   hasPlan,
+  skip,
 }: {
   people: Person[];
   weekStart: string;
   occupied: Occupied[];
   inPlan: string[];
   hasPlan: boolean;
+  skip: SkipSlot[];
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -42,8 +45,10 @@ export function MoodComposer({
   const [searching, startSearch] = useTransition();
   const [completing, startComplete] = useTransition();
 
+  const [skipping, startSkip] = useTransition();
+  const homeMeals = MEALS_PER_PERSON - skip.length;
   const covered = (personId: string) => occupied.filter((o) => o.personId === personId).length;
-  const anyFree = people.some((p) => covered(p.id) < MEALS_PER_PERSON);
+  const anyFree = people.some((p) => covered(p.id) < homeMeals);
 
   function run(q: string) {
     const text = q.trim();
@@ -73,21 +78,31 @@ export function MoodComposer({
           )}
         </div>
         {people.map((p) => {
-          const n = Math.min(covered(p.id), MEALS_PER_PERSON);
+          const n = Math.min(covered(p.id), homeMeals);
           return (
             <div key={p.id} className="flex items-center gap-2">
               <Avatar person={p} size={22} />
               <span className="sr-only">{p.name}</span>
               <span className="h-2 flex-1 overflow-hidden rounded-full bg-chip" aria-hidden>
-                <span className="block h-full rounded-full transition-[width]" style={{ width: `${(n / MEALS_PER_PERSON) * 100}%`, background: p.color }} />
+                <span className="block h-full rounded-full transition-[width]" style={{ width: `${(n / Math.max(homeMeals, 1)) * 100}%`, background: p.color }} />
               </span>
               <span className="w-12 text-right text-xs font-semibold">
-                {n} / {MEALS_PER_PERSON}
+                {n} / {homeMeals}
               </span>
             </div>
           );
         })}
       </section>
+
+      <details className="card group p-3.5">
+        <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between text-[13px] font-semibold">
+          Repas à la maison
+          <span className="text-xs font-normal text-muted">{skip.length ? `${skip.length} hors maison` : "tous"}</span>
+        </summary>
+        <div className="mt-3">
+          <HomeMealsGrid skip={skip} disabled={skipping} onChange={(next) => startSkip(() => setWeekSkipSlots(weekStart, next))} />
+        </div>
+      </details>
 
       <form
         onSubmit={(e) => {
@@ -205,6 +220,7 @@ export function MoodComposer({
           people={people}
           weekStart={weekStart}
           occupied={occupied}
+          skip={skip}
           onClose={() => setAdding(null)}
           onAdded={(text) => {
             setAdding(null);
@@ -221,6 +237,7 @@ function AddSheet({
   people,
   weekStart,
   occupied,
+  skip,
   onClose,
   onAdded,
 }: {
@@ -228,6 +245,7 @@ function AddSheet({
   people: Person[];
   weekStart: string;
   occupied: Occupied[];
+  skip: SkipSlot[];
   onClose: () => void;
   onAdded: (text: string) => void;
 }) {
@@ -386,7 +404,8 @@ function AddSheet({
                     <div key={day} className="flex flex-col gap-1">
                       <span className="text-center text-[11px] text-muted">{day.slice(0, 3)}</span>
                       {MEAL_SLOTS.map((slot) => {
-                        const free = freeAt(d, slot);
+                        const away = skip.some((k) => k.day === d && k.slot === slot);
+                        const free = away ? [] : freeAt(d, slot);
                         const on = slots.some((s) => s.day === d && s.slot === slot);
                         const late = !recipe.freezable && d + 1 > recipe.fridge_days;
                         return (
@@ -395,7 +414,7 @@ function AddSheet({
                             type="button"
                             disabled={!free.length}
                             aria-pressed={on}
-                            aria-label={`${slotName(d, slot)}${free.length ? "" : " : déjà pris"}${late ? " : ne tient pas jusque-là" : ""}`}
+                            aria-label={`${slotName(d, slot)}${away ? " : pas à la maison" : free.length ? "" : " : déjà pris"}${late ? " : ne tient pas jusque-là" : ""}`}
                             onClick={() =>
                               setSlots((cur) => (on ? cur.filter((s) => !(s.day === d && s.slot === slot)) : [...cur, { day: d, slot: slot as "midi" | "soir" }]))
                             }

@@ -81,6 +81,43 @@ describe("parseTextRecipe", () => {
   });
 });
 
+describe("description et commentaire", () => {
+  it("lit les sections « Description » et « Commentaire »", () => {
+    const r = parseTextRecipe(`# Dahl
+Pour 2 personnes
+
+## Description
+Un dahl doux et crémeux.
+
+## Ingrédients
+- 200 g de lentilles corail
+
+## Préparation
+1. Mijoter 20 min.
+
+## Commentaire
+Encore meilleur le lendemain.`);
+    expect(r.name).toBe("Dahl");
+    expect(r.description).toBe("Un dahl doux et crémeux.");
+    expect(r.notes).toBe("Encore meilleur le lendemain.");
+    expect(r.recipe_ingredients).toHaveLength(1);
+  });
+
+  it("accepte « Description : » et « Commentaire : » sur une ligne", () => {
+    const r = parseTextRecipe(`Curry express
+Description : prêt en 20 minutes.
+## Ingrédients
+- 1 oignon
+## Préparation
+1. Faire revenir l'oignon 5 min.
+Commentaire : doubler les épices.`);
+    expect(r.name).toBe("Curry express");
+    expect(r.description).toBe("prêt en 20 minutes.");
+    expect(r.notes).toBe("doubler les épices.");
+    expect(r.recipe_steps).toHaveLength(1);
+  });
+});
+
 describe("parseMeta", () => {
   it.each([
     ["Pour 10 gaufres · Préparation : 15 min | Cuisson : 20 min", { servings: 10, yield_label: "10 gaufres", prep_minutes: 15, cook_minutes: 20 }],

@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { generateWeek } from "@/app/actions";
 import type { Category, Criteria, PantryItem, Person } from "@/lib/types";
-import { Avatar } from "@/components/ui";
+import { Avatar } from "@/components/Avatar";
 import { DiceIcon } from "@/components/icons";
 import { PantryEditor } from "@/components/PantryEditor";
+import { HomeMealsGrid } from "@/components/HomeMealsGrid";
 
 const TIMES: { label: string; value: number | null }[] = [
   { label: "2h", value: 120 },
@@ -19,7 +20,7 @@ const TIMES: { label: string; value: number | null }[] = [
 const BALANCE_TAGS = ["végé", "poisson"];
 const EXTRA_LABELS: Record<string, string> = { "petit-dej": "Petit-déj", gouter: "Goûter" };
 /** Repas de chacun dans la semaine : midi et soir, du lundi au vendredi */
-const MEALS_PER_PERSON = 10;
+const WEEK_MEALS = 10;
 
 function Stepper({
   value,
@@ -46,10 +47,10 @@ function Stepper({
   );
 }
 
-function repeatLabel(count: number) {
+function repeatLabel(count: number, meals: number) {
   if (!count) return "ne mange pas cette semaine";
-  const low = Math.floor(MEALS_PER_PERSON / count);
-  const high = Math.ceil(MEALS_PER_PERSON / count);
+  const low = Math.floor(meals / count);
+  const high = Math.ceil(meals / count);
   if (high === 1) return "un plat différent à chaque repas";
   return `chaque plat revient ${low === high ? low : `${low} à ${high}`} fois`;
 }
@@ -78,6 +79,8 @@ export function GenerateForm({
   const [result, setResult] = useState<{ warnings: string[]; error?: string } | null>(null);
   const [pending, start] = useTransition();
 
+  const skip = criteria.skipSlots ?? [];
+  const homeMeals = WEEK_MEALS - skip.length;
   const counts = criteria.people.map((p) => p.count);
   const share = (criteria.share ?? true) && people.length > 1;
   const most = counts.reduce((n, c) => n + c, 0);
@@ -116,8 +119,16 @@ export function GenerateForm({
     <>
       <section className="card flex flex-col gap-3 p-4">
         <div className="flex flex-col gap-0.5">
+          <h2 className="text-[15px] font-semibold">Repas à la maison</h2>
+          <span className="text-xs text-muted">Un midi au resto, une journée ailleurs : décochez-le</span>
+        </div>
+        <HomeMealsGrid skip={skip} onChange={(next) => setCriteria((c) => ({ ...c, skipSlots: next }))} />
+      </section>
+
+      <section className="card flex flex-col gap-3 p-4">
+        <div className="flex flex-col gap-0.5">
           <h2 className="text-[15px] font-semibold">Plats différents par personne</h2>
-          <span className="text-xs text-muted">Pour {MEALS_PER_PERSON} repas chacun, du lundi au vendredi</span>
+          <span className="text-xs text-muted">Pour {homeMeals} repas chacun à la maison cette semaine</span>
         </div>
         {people.map((person) => {
           const pc = criteria.people.find((p) => p.personId === person.id)!;
@@ -127,10 +138,10 @@ export function GenerateForm({
                 <Avatar person={person} size={32} />
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate text-[15px] font-medium">{person.name}</span>
-                  <span className="text-xs text-muted">{repeatLabel(pc.count)}</span>
+                  <span className="text-xs text-muted">{repeatLabel(pc.count, homeMeals)}</span>
                 </span>
               </span>
-              <Stepper value={pc.count} onChange={(v) => setCount(person.id, v)} max={MEALS_PER_PERSON} label="" name={`plats pour ${person.name}`} />
+              <Stepper value={pc.count} onChange={(v) => setCount(person.id, v)} max={Math.max(homeMeals, 1)} label="" name={`plats pour ${person.name}`} />
             </div>
           );
         })}

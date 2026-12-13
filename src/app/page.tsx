@@ -34,9 +34,10 @@ function NoelBanner() {
 }
 
 export default async function WeekPage() {
-  const [{ people, household }, plan] = await Promise.all([getContext(), getLatestPlan()]);
+  const [{ people, diners, household }, plan] = await Promise.all([getContext(), getLatestPlan()]);
   const personById = new Map(people.map((p) => [p.id, p]));
-  const everyone = people.map((p) => p.id);
+  // Seuls ceux qui mangent à la maison comptent ; les autres restent affichés s'ils ont des repas prévus
+  const everyone = diners.map((p) => p.id);
 
   if (!plan) {
     return (
@@ -61,7 +62,7 @@ export default async function WeekPage() {
   const extras = plan.plan_meals.filter((m) => m.slot === "extra");
   const eatersOf = (m: PlanMeal) => (m.eaters?.length ? m.eaters.filter((id) => personById.has(id)) : everyone);
   const dishes = cookedDishes(meals, byId, everyone).sort((a, b) => b.parts - a.parts);
-  const parts = meals.reduce((n, m) => n + partsOf(m, people.length), 0);
+  const parts = meals.reduce((n, m) => n + partsOf(m, diners.length), 0);
   const schedule = scheduleBatch(planRecipes, everyone, stationCapacities(household.equipment, household.burners));
   const days = DAYS.map((label, day) => ({
     label,
@@ -70,7 +71,8 @@ export default async function WeekPage() {
     slots: MEAL_SLOTS.map((slot) => {
       const rows = meals.filter((m) => m.day === day && m.slot === slot);
       const covered = new Set(rows.flatMap(eatersOf));
-      return { slot, rows, free: people.filter((p) => !covered.has(p.id)) };
+      const away = (plan.criteria.skipSlots ?? []).some((s) => s.day === day && s.slot === slot);
+      return { slot, rows, away, free: diners.filter((p) => !covered.has(p.id)) };
     }),
   }));
 
@@ -105,7 +107,7 @@ export default async function WeekPage() {
       <Link href="/prep" className="flex min-h-11 items-center justify-between gap-3 rounded-[14px] bg-brand px-4 py-3 text-white hover:bg-brand-dark">
         <span className="flex flex-col gap-0.5">
           <span className="text-[15px] font-semibold">Batch cooking dimanche</span>
-          <span className="text-xs text-[#d6eadf]">Ouvrir le guide · {people.length} cuisinier{people.length > 1 ? "s" : ""}</span>
+          <span className="text-xs text-[#d6eadf]">Ouvrir le guide · {diners.length} cuisinier{diners.length > 1 ? "s" : ""}</span>
         </span>
         <ChevronRight size={20} />
       </Link>
@@ -114,7 +116,7 @@ export default async function WeekPage() {
         <section className="flex flex-col gap-2">
           <h2 className="section-title">À cuisiner · {dishes.length} plat{dishes.length > 1 ? "s" : ""}</h2>
           {dishes.map((d, i) => {
-            const shared = d.eaters.length === people.length && people.length > 1;
+            const shared = d.eaters.length === diners.length && diners.length > 1;
             const firstMeal = meals.find((m) => m.recipe_id === d.recipe.id);
             return (
               <div key={d.recipe.id} style={{ "--i": Math.min(i, 10) } as React.CSSProperties} className="card rise flex items-center gap-3 rounded-[14px] p-2 pr-1">
@@ -132,7 +134,7 @@ export default async function WeekPage() {
                       ))}
                     </span>
                     <span className="min-w-0 truncate">
-                      {shared ? (people.length === 2 ? "Vous deux" : "Tout le monde") : d.eaters.map((id) => personById.get(id)?.name).join(", ")} · {d.parts} part
+                      {shared ? (diners.length === 2 ? "Vous deux" : "Tout le monde") : d.eaters.map((id) => personById.get(id)?.name).join(", ")} · {d.parts} part
                       {d.parts > 1 ? "s" : ""}
                     </span>
                     <strong className="shrink-0 rounded-full bg-chip px-1.5 py-px font-semibold text-ink" title="Multiplicateur de la recette">
@@ -156,16 +158,16 @@ export default async function WeekPage() {
               <span className="font-display text-xl font-bold">{d.num}</span>
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              {d.slots.map(({ slot, rows, free }) => (
+              {d.slots.map(({ slot, rows, away, free }) => (
                 <div key={slot} className="flex items-start gap-2">
                   <span className="w-[30px] shrink-0 pt-2 text-[11px] text-muted capitalize">{slot}</span>
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     {rows.map((meal) => {
                       const recipe = byId.get(meal.recipe_id);
                       const who = eatersOf(meal);
-                      const all = who.length === people.length;
+                      const all = who.length === diners.length;
                       return (
-                        <div key={meal.id} className={`flex min-h-9 items-center gap-1.5 rounded-lg pl-2 ${all && people.length > 1 ? "bg-brand-soft" : "bg-chip"}`}>
+                        <div key={meal.id} className={`flex min-h-9 items-center gap-1.5 rounded-lg pl-2 ${all && diners.length > 1 ? "bg-brand-soft" : "bg-chip"}`}>
                           {!all && (
                             <span className="flex shrink-0">
                               {who.map((id) => (
@@ -183,7 +185,8 @@ export default async function WeekPage() {
                         </div>
                       );
                     })}
-                    {free.length > 0 && (
+                    {away && !rows.length && <span className="flex min-h-9 items-center text-[13px] text-muted italic">Hors maison</span>}
+                    {free.length > 0 && !away && (
                       <span className="flex items-center gap-2">
                         <AddMealButton planId={plan.id} day={d.day} slot={slot} />
                         {rows.length > 0 && <span className="text-xs text-muted">pour {free.map((p) => p.name).join(", ")}</span>}

@@ -3,7 +3,7 @@ import { AppShell } from "@/components/ui";
 import { NoelPlanner, type NoelRecipe } from "./NoelPlanner";
 
 export default async function NoelPage() {
-  const [{ people }, plan, recipes] = await Promise.all([getContext(), getNoelPlan(), getRecipeSummaries()]);
+  const [{ diners: people }, plan, recipes] = await Promise.all([getContext(), getNoelPlan(), getRecipeSummaries()]);
   const noel = recipes.filter((r) => r.category === "noel");
   const toChoice = (r: (typeof noel)[number]): NoelRecipe => ({ id: r.id, name: r.name, servings: r.servings, yield_label: r.yield_label, image_url: r.image_url });
 

@@ -425,14 +425,19 @@ export function placeDishes(dishes: Dish[], people: string[], freeSlots?: Map<st
 
 type SlotRef = { day: number; slot: Slot };
 
+/** Créneaux de la semaine où le foyer mange à la maison (sans les restos et les jours ailleurs). */
+export function homeSlots(skip: SlotRef[] = []): SlotRef[] {
+  return weekSlots().filter((s) => !skip.some((k) => k.day === s.day && k.slot === s.slot));
+}
+
 /** Créneaux encore libres de chaque personne dans une semaine commencée. */
-export function freeSlotsOf(meals: PlanMeal[], people: string[]): Map<string, SlotRef[]> {
+export function freeSlotsOf(meals: PlanMeal[], people: string[], skip: SlotRef[] = []): Map<string, SlotRef[]> {
   const taken = new Set<string>();
   for (const m of meals) {
     if (m.slot === "extra") continue;
     for (const id of m.eaters?.length ? m.eaters : people) taken.add(`${id}|${m.day}|${m.slot}`);
   }
-  return new Map(people.map((id) => [id, weekSlots().filter((s) => !taken.has(`${id}|${s.day}|${s.slot}`))]));
+  return new Map(people.map((id) => [id, homeSlots(skip).filter((s) => !taken.has(`${id}|${s.day}|${s.slot}`))]));
 }
 
 function storageFor(recipe: Recipe, day: number) {
@@ -445,8 +450,8 @@ function storageFor(recipe: Recipe, day: number) {
  * de semaine, un plat qui se garde en fin de semaine (pour laisser le début aux fragiles).
  * Sans assez de créneaux communs, chacun le mange sur ses propres créneaux libres.
  */
-export function placeChosen(recipe: Recipe, eaters: string[], mealsEach: number, meals: PlanMeal[], people: string[]): PlanMeal[] {
-  const free = freeSlotsOf(meals, people);
+export function placeChosen(recipe: Recipe, eaters: string[], mealsEach: number, meals: PlanMeal[], people: string[], skip: SlotRef[] = []): PlanMeal[] {
+  const free = freeSlotsOf(meals, people, skip);
   const keeps = recipe.freezable || recipe.fridge_days >= 5;
   const isFree = (id: string, s: SlotRef) => free.get(id)?.some((f) => f.day === s.day && f.slot === s.slot) ?? false;
   const pick = (slots: SlotRef[], n: number) => {
@@ -460,7 +465,7 @@ export function placeChosen(recipe: Recipe, eaters: string[], mealsEach: number,
 
   const row = (s: SlotRef, who: string[]): PlanMeal => ({ recipe_id: recipe.id, person_id: null, day: s.day, slot: s.slot, storage: storageFor(recipe, s.day), eaters: who });
   const together = pick(
-    weekSlots().filter((s) => eaters.every((id) => isFree(id, s))),
+    homeSlots(skip).filter((s) => eaters.every((id) => isFree(id, s))),
     mealsEach,
   );
   const rows = together.map((s) => row(s, eaters));
@@ -475,7 +480,7 @@ export function placeChosen(recipe: Recipe, eaters: string[], mealsEach: number,
 
 /** Complète une semaine commencée à la main : environ un plat pour deux repas libres de chacun. */
 export function completeWeek(input: GenerateInput, meals: PlanMeal[], people: string[]): GenerateResult {
-  const free = freeSlotsOf(meals, people);
+  const free = freeSlotsOf(meals, people, input.criteria.skipSlots);
   const already = new Set(meals.map((m) => m.recipe_id));
   const criteria: Criteria = {
     ...input.criteria,
@@ -520,7 +525,9 @@ export function pickExtras(input: GenerateInput, alreadyIds: string[] = []): Pla
 export function generatePlan(input: GenerateInput): GenerateResult {
   const { dishes, warnings } = pickDishes(input);
   const people = input.criteria.people.filter((p) => p.count > 0).map((p) => p.personId);
-  const placed = placeDishes(dishes, people);
+  // Les restos et les jours ailleurs sont retirés des créneaux de chacun
+  const home = homeSlots(input.criteria.skipSlots);
+  const placed = placeDishes(dishes, people, new Map(people.map((id) => [id, home])));
   const extras = pickExtras(input);
   return { meals: [...placed.meals, ...extras], warnings: [...warnings, ...placed.warnings] };
 }

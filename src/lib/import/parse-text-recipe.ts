@@ -12,9 +12,12 @@ import { parseDurationText, parseIngredientLine, stepFromText } from "@/lib/impo
  *   ## Ingrédients     (avec des sous-parties « Pour la sauce : »)
  *   ## Préparation     (étapes numérotées)
  *   ## Conseils        (facultatif)
+ *
+ * « ## Description » et « ## Commentaire » (ou « Description : … » sur une ligne) vont
+ * dans la description et les conseils de la recette.
  */
 
-type Section = "intro" | "equipment" | "ingredients" | "steps" | "notes";
+type Section = "intro" | "description" | "equipment" | "ingredients" | "steps" | "notes";
 
 function unescapeMarkdown(s: string) {
   return s.replace(/\\([!#*_\-.()[\]+])/g, "$1").replace(/\*\*(.+?)\*\*/g, "$1");
@@ -25,7 +28,8 @@ function sectionOf(heading: string): Section | null {
   if (/^ingr[ée]dients?/.test(h)) return "ingredients";
   if (/^(pr[ée]paration|[ée]tapes|instructions|recette)/.test(h)) return "steps";
   if (/^(mat[ée]riel|ustensiles)/.test(h)) return "equipment";
-  if (/^(conseils?|astuces?|informations|conservation|notes?|variantes?|le petit plus|bon à savoir)/.test(h)) return "notes";
+  if (/^(description|pr[ée]sentation|[àa] propos|introduction|l'histoire|la petite histoire)/.test(h)) return "description";
+  if (/^(conseils?|astuces?|informations|conservation|notes?|variantes?|le petit plus|bon à savoir|commentaires?|remarques?|avis|mes notes|mot de)/.test(h)) return "notes";
   return null;
 }
 
@@ -128,6 +132,15 @@ export function parseTextRecipe(raw: string, options: ParseTextOptions = {}): Re
       continue;
     }
 
+    // « Description : un plat… » ou « Commentaire : à doubler » sur une seule ligne
+    const labeled = line.match(/^(description|pr[ée]sentation|commentaires?|remarques?|notes?|avis)\s*:\s*(.*)$/i);
+    if (labeled && section !== "ingredients") {
+      const target = /^(desc|pr)/i.test(labeled[1]) ? "description" : "notes";
+      section = target;
+      if (labeled[2].trim()) (target === "description" ? description : notes).push(labeled[2].trim());
+      continue;
+    }
+
     const item = line.match(/^(?:[-*•]|\d+[.)])\s+(.+)$/);
     const content = item ? item[1].trim() : line;
 
@@ -137,6 +150,9 @@ export function parseTextRecipe(raw: string, options: ParseTextOptions = {}): Re
         else if (!title) title = line;
         else if (line.toLowerCase() === title.toLowerCase()) break;
         else description.push(line);
+        break;
+      case "description":
+        description.push(content);
         break;
       case "equipment":
         equipmentLines.push(content);

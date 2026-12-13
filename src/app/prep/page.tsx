@@ -9,7 +9,8 @@ import { PrepGuide } from "./PrepGuide";
 
 export default async function PrepPage({ searchParams }: PageProps<"/prep">) {
   const { quoi } = await searchParams;
-  const [{ people, household }, week, noelPlan] = await Promise.all([getContext(), getLatestPlan(), getNoelPlan()]);
+  // Ne cuisinent que ceux qui sont là : une personne partie n'est ni cuisinière ni mangeuse
+  const [{ diners: people, household }, week, noelPlan] = await Promise.all([getContext(), getLatestPlan(), getNoelPlan()]);
   const hasNoel = !!noelPlan?.plan_meals.length;
   const isNoel = quoi === "noel" && hasNoel;
   const plan = isNoel ? noelPlan : week;

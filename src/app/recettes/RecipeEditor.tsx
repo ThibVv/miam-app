@@ -188,7 +188,7 @@ export function RecipeEditor({ initial, id }: { initial?: RecipeDraft; id?: stri
               rows={8}
               value={pasted}
               onChange={(e) => setPasted(e.target.value)}
-              placeholder={"Dahl de lentilles corail\nPour 2 personnes · Se congèle très bien\n\n## Ingrédients\n- 200 g de lentilles corail\n- 1 oignon\n\n## Préparation\n1. Émincer l'oignon…\n2. Mijoter 20 min."}
+              placeholder={"Dahl de lentilles corail\nPour 2 personnes · Se congèle très bien\n\n## Description\nUn dahl doux et crémeux.\n\n## Ingrédients\n- 200 g de lentilles corail\n- 1 oignon\n\n## Préparation\n1. Émincer l'oignon…\n2. Mijoter 20 min.\n\n## Commentaire\nEncore meilleur le lendemain."}
               className="field py-2 font-mono text-[13px] leading-snug"
             />
             <button type="button" onClick={fromText} disabled={!pasted.trim()} className="btn-secondary">Lire la recette</button>
@@ -472,13 +472,13 @@ export function RecipeEditor({ initial, id }: { initial?: RecipeDraft; id?: stri
         </section>
 
         <section className="card flex flex-col gap-1.5 p-4">
-          <label htmlFor="notes" className="section-title">Conseils</label>
+          <label htmlFor="notes" className="section-title">Commentaires & conseils</label>
           <textarea
             id="notes"
             rows={3}
             value={draft.notes ?? ""}
             onChange={(e) => set("notes", e.target.value)}
-            placeholder="Astuces, variantes, conservation…"
+            placeholder="Votre avis, ce que vous changeriez, astuces, conservation…"
             className="field py-2 leading-snug"
           />
         </section>

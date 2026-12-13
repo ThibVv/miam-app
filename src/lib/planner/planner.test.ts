@@ -71,6 +71,24 @@ describe("generatePlan", () => {
     }
   });
 
+  it("aucun plat sur les repas hors de la maison (resto, journée ailleurs)", () => {
+    const skipSlots = [
+      { day: 2, slot: "midi" as const },
+      { day: 4, slot: "midi" as const },
+      { day: 4, slot: "soir" as const },
+    ];
+    const { meals } = generatePlan(input({ criteria: { ...criteria, skipSlots } }));
+    const mains = meals.filter((m) => m.slot !== "extra");
+    expect(mains.some((m) => skipSlots.some((s) => s.day === m.day && s.slot === m.slot))).toBe(false);
+    for (const person of ["a", "b"]) expect(mains.filter((m) => m.eaters?.includes(person))).toHaveLength(7);
+  });
+
+  it("une personne à 0 plat n'a aucun repas", () => {
+    const people = [criteria.people[0], { ...criteria.people[1], count: 0 }];
+    const { meals } = generatePlan(input({ criteria: { ...criteria, people } }));
+    expect(meals.some((m) => m.eaters?.includes("b"))).toBe(false);
+  });
+
   it("aucun plat non congelable n'est mangé après sa date limite, même en le servant plusieurs fois", () => {
     for (let seed = 1; seed <= 30; seed++) {
       const counts = [[5, 5], [4, 6], [3, 6], [5, 7]][seed % 4];

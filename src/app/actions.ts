@@ -232,10 +232,45 @@ export async function addPerson(name: string) {
   revalidatePath("/", "layout");
 }
 
+/**
+ * Retire une personne du foyer. On ne se retire pas soi-même ; une personne qui a un compte
+ * perd l'accès au foyer (elle pourra en créer ou en rejoindre un autre).
+ */
 export async function removePerson(id: string) {
+  const { supabase, meId, people } = await getContext();
+  if (id === meId) return;
+  const person = people.find((p) => p.id === id);
+  await supabase.from("household_people").delete().eq("id", id);
+  await dropUploadedPhoto(supabase, person?.avatar_url);
+  revalidatePath("/", "layout");
+}
+
+/** Mange à la maison ou non : une personne partie ou absente longtemps ne compte plus dans les repas. */
+export async function setPersonActive(id: string, active: boolean) {
   const { supabase } = await getContext();
-  // Une personne qui a un compte ne peut pas être retirée d'ici
-  await supabase.from("household_people").delete().eq("id", id).is("user_id", null);
+  await supabase.from("household_people").update({ active }).eq("id", id);
+  revalidatePath("/", "layout");
+}
+
+/** Enregistre la photo de profil qu'on vient d'envoyer dans le stockage du foyer. */
+export async function setPersonAvatar(id: string, path: string): Promise<{ error?: string }> {
+  const { supabase, household, people } = await getContext();
+  const person = people.find((p) => p.id === id);
+  if (!person) return { error: "Personne introuvable." };
+  if (!path.startsWith(`${household.id}/`)) return { error: "Photo introuvable." };
+  const url = supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
+  const { error } = await supabase.from("household_people").update({ avatar_url: url }).eq("id", id);
+  if (error) return { error: error.message };
+  await dropUploadedPhoto(supabase, person.avatar_url);
+  revalidatePath("/", "layout");
+  return {};
+}
+
+export async function removePersonAvatar(id: string) {
+  const { supabase, people } = await getContext();
+  const person = people.find((p) => p.id === id);
+  await supabase.from("household_people").update({ avatar_url: null }).eq("id", id);
+  await dropUploadedPhoto(supabase, person?.avatar_url);
   revalidatePath("/", "layout");
 }
 
@@ -384,7 +419,7 @@ export async function clearPantry() {
 // Planning --------------------------------------------------------------------
 
 async function generationInput(criteria: Criteria, weekStart: string): Promise<GenerateInput> {
-  const { household, people } = await getContext();
+  const { household, diners: people } = await getContext();
   const [recipes, weeksSinceEaten, pantry] = await Promise.all([getRecipes(), getWeeksSinceEaten(weekStart), getPantry()]);
   return {
     recipes,
@@ -398,7 +433,7 @@ async function generationInput(criteria: Criteria, weekStart: string): Promise<G
 }
 
 async function rebuildShopping(supabase: SupabaseClient, planId: string, meals: PlanMeal[], recipes: Recipe[]) {
-  const { people } = await getContext();
+  const { diners: people } = await getContext();
   const [pantryItems, { data: existing }] = await Promise.all([
     getPantry(),
     supabase.from("shopping_items").select("id, name, unit, manual, checked").eq("plan_id", planId),
@@ -436,11 +471,12 @@ async function loadPlan(planId: string) {
 
 /** La semaine qui commence à `weekStart`, créée vide si besoin (pour la remplir à la main). */
 async function ensurePlan(weekStart: string): Promise<LoadedPlan | null> {
-  const { supabase, household, people, userId } = await getContext();
+  const { supabase, household, diners: people, userId } = await getContext();
   const { data } = await supabase.from("meal_plans").select("*, plan_meals(*)").eq("household_id", household.id).eq("kind", "semaine").eq("week_start", weekStart).maybeSingle();
   if (data) return data as LoadedPlan;
   const { data: last } = await supabase.from("meal_plans").select("criteria").eq("household_id", household.id).eq("kind", "semaine").order("week_start", { ascending: false }).limit(1).maybeSingle();
-  const criteria = criteriaFor(people, last?.criteria as Partial<Criteria> | undefined);
+  // Les repas hors de la maison valent pour une semaine précise : une nouvelle semaine repart de zéro
+  const criteria = { ...criteriaFor(people, last?.criteria as Partial<Criteria> | undefined), skipSlots: [] };
   const { data: created } = await supabase
     .from("meal_plans")
     .insert({ household_id: household.id, week_start: weekStart, criteria, created_by: userId })
@@ -491,7 +527,7 @@ export async function generateWeek(criteria: Criteria, weekStart: string): Promi
  * cuisine une fois). Elle doit plaire à tous ceux qui la mangent et tenir jusqu'au dernier.
  */
 export async function swapMeal(planId: string, mealId: string) {
-  const { supabase, people } = await getContext();
+  const { supabase, diners: people } = await getContext();
   const plan = await loadPlan(planId);
   const meal = plan?.plan_meals.find((m) => m.id === mealId);
   if (!plan || !meal) return;
@@ -587,7 +623,7 @@ export async function setMealRecipe(planId: string, mealId: string, recipeId: st
 
 /** Ajoute une recette choisie à la main sur un créneau (pour ceux qui y sont libres), ou en extra. */
 export async function addChosenRecipe(planId: string, recipeId: string, target: { day: number; slot: PlanMeal["slot"] }): Promise<{ error?: string }> {
-  const { supabase, people } = await getContext();
+  const { supabase, diners: people } = await getContext();
   const plan = await loadPlan(planId);
   if (!plan) return { error: "Semaine introuvable." };
   const [recipe] = await getPlanRecipes([recipeId]);
@@ -643,7 +679,7 @@ export interface MoodResult {
 
 /** Recettes de la bibliothèque qui répondent à une envie écrite à la main. */
 export async function searchMood(query: string): Promise<{ understood: string[]; results: MoodResult[] }> {
-  const { people } = await getContext();
+  const { diners: people } = await getContext();
   // Noël a son propre espace : ses recettes ne se proposent pas pour la semaine
   const recipes = (await getRecipeSummaries()).filter((r) => r.category !== "noel");
   const { understood, matches } = searchByMood(query, recipes);
@@ -680,7 +716,7 @@ export async function addDishToWeek(
   mealsEach: number,
   slots?: { day: number; slot: "midi" | "soir" }[],
 ): Promise<{ error?: string; placed?: { day: number; slot: string }[] }> {
-  const { supabase, people } = await getContext();
+  const { supabase, diners: people } = await getContext();
   if (!eaters.length) return { error: "Choisissez pour qui." };
   const plan = await ensurePlan(weekStart);
   if (!plan) return { error: "Impossible de créer la semaine." };
@@ -698,7 +734,7 @@ export async function addDishToWeek(
       return who.length ? [{ recipe_id: recipe.id, person_id: null, day: s.day, slot: s.slot, storage: storageFor(recipe, s.day), eaters: who }] : [];
     });
   } else {
-    rows = placeChosen(recipe, eaters, mealsEach, plan.plan_meals, ids);
+    rows = placeChosen(recipe, eaters, mealsEach, plan.plan_meals, ids, plan.criteria.skipSlots);
   }
   if (!rows.length) return { error: "Plus de créneau libre pour ces personnes : retirez un plat d'abord." };
 
@@ -712,7 +748,7 @@ export async function addDishToWeek(
 
 /** Remplit automatiquement les repas encore libres d'une semaine composée à la main. */
 export async function completeWeekAuto(weekStart: string): Promise<{ warnings: string[]; error?: string }> {
-  const { supabase, people } = await getContext();
+  const { supabase, diners: people } = await getContext();
   const plan = await ensurePlan(weekStart);
   if (!plan) return { warnings: [], error: "Impossible de créer la semaine." };
   const input = await generationInput(plan.criteria, plan.week_start);
@@ -769,7 +805,7 @@ function nextChristmas(): string {
 type NoelPlan = LoadedPlan & { guests: number | null };
 
 async function ensureNoelPlan(): Promise<NoelPlan | null> {
-  const { supabase, household, people, userId } = await getContext();
+  const { supabase, household, diners: people, userId } = await getContext();
   const existing = await getNoelPlan();
   if (existing) return existing as unknown as NoelPlan;
   const { data } = await supabase
@@ -790,7 +826,7 @@ async function refreshNoel(planId: string) {
 
 /** Ajoute une recette au menu de Noël : une fournée pour les biscuits, une part par invité pour un plat. */
 export async function addNoelRecipe(recipeId: string): Promise<{ error?: string }> {
-  const { supabase, people } = await getContext();
+  const { supabase, diners: people } = await getContext();
   const plan = await ensureNoelPlan();
   if (!plan) return { error: "Impossible de préparer Noël." };
   if (plan.plan_meals.some((m) => m.recipe_id === recipeId)) return {};
@@ -836,5 +872,25 @@ export async function setNoelDate(planId: string, date: string) {
   const { supabase } = await getContext();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
   await supabase.from("meal_plans").update({ week_start: date }).eq("id", planId);
+  revalidatePath("/", "layout");
+}
+
+// Repas hors de la maison ----------------------------------------------------------
+
+/**
+ * Note les repas pris ailleurs cette semaine (resto, journée dehors). Un plat déjà prévu sur
+ * un de ces créneaux est retiré, et la liste de courses suit.
+ */
+export async function setWeekSkipSlots(weekStart: string, skipSlots: { day: number; slot: "midi" | "soir" }[]) {
+  const { supabase } = await getContext();
+  const plan = await ensurePlan(weekStart);
+  if (!plan) return;
+  await supabase.from("meal_plans").update({ criteria: { ...plan.criteria, skipSlots } }).eq("id", plan.id);
+  const away = plan.plan_meals.filter((m) => m.slot !== "extra" && skipSlots.some((s) => s.day === m.day && s.slot === m.slot));
+  if (away.length) {
+    await supabase.from("plan_meals").delete().in("id", away.map((m) => m.id));
+    const kept = plan.plan_meals.filter((m) => !away.includes(m));
+    await rebuildShopping(supabase, plan.id, kept, await planRecipesOf(kept));
+  }
   revalidatePath("/", "layout");
 }

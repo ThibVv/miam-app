@@ -12,6 +12,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    id: "2026-12-13",
+    title: "Votre compte et les repas dehors",
+    items: [
+      "Un onglet « Compte » dans la barre du bas : votre photo de profil, vos goûts, les membres du foyer (en retirer un, ou le marquer « ne mange plus à la maison ») et la déconnexion.",
+      "Générer : décochez un midi au resto ou une journée entière ailleurs, aucun plat n'y sera prévu.",
+      "Une personne qui ne mange plus à la maison ne compte plus dans les plats, les courses ni la préparation.",
+      "Recettes : « Description » et « Commentaire » sont reconnus quand vous collez une recette ; le champ « Commentaires & conseils » accueille votre avis.",
+    ],
+  },
+  {
     id: "2026-11-14-2",
     title: "Un air de fête",
     items: [

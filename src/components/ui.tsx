@@ -1,18 +1,25 @@
 import Link from "next/link";
 import type { Person } from "@/lib/types";
+import { getContext } from "@/lib/data";
+import { Avatar } from "@/components/Avatar";
 import { BottomNav } from "@/components/BottomNav";
 import { WhatsNew } from "@/components/WhatsNew";
 import { FestiveTop } from "@/components/festive/Decorations";
 import { SnowOnOpen } from "@/components/festive/Snowfall";
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export { Avatar };
+
+export async function AppShell({ children }: { children: React.ReactNode }) {
+  // Déjà lu par la page (cache de la requête) : la photo du compte sert d'icône dans la barre du bas
+  const { people, meId } = await getContext();
+  const me = people.find((p) => p.id === meId);
   return (
     <>
       <main className="page-enter mx-auto flex min-h-dvh max-w-md flex-col gap-3.5 px-5 pt-6 pb-28">
         <FestiveTop />
         {children}
       </main>
-      <BottomNav />
+      <BottomNav me={me ? { name: me.name, color: me.color, avatar_url: me.avatar_url ?? null } : undefined} />
       <SnowOnOpen />
       <WhatsNew />
     </>
@@ -31,23 +38,9 @@ export function PageHeader({ kicker, title, action }: { kicker?: string; title: 
   );
 }
 
-export function Avatar({ person, size = 28 }: { person?: Pick<Person, "name" | "color">; size?: number }) {
-  const initial = person?.name.trim().charAt(0).toUpperCase() || "?";
-  return (
-    <span
-      title={person?.name}
-      aria-label={person?.name}
-      className="inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white"
-      style={{ width: size, height: size, fontSize: size * 0.42, background: person?.color ?? "#5b645e" }}
-    >
-      {initial}
-    </span>
-  );
-}
-
 export function PeopleBadge({ people }: { people: Person[] }) {
   return (
-    <Link href="/foyer" aria-label="Foyer, personnes et matériel" className="flex min-h-11 items-center">
+    <Link href="/compte" aria-label="Compte, foyer et préférences" className="flex min-h-11 items-center">
       {people.map((p, i) => (
         <span key={p.id} className={`rounded-full border-2 border-ground ${i ? "-ml-2" : ""}`}>
           <Avatar person={p} size={34} />

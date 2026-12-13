@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { addShoppingItem, removeShoppingItem, toggleShoppingItem } from "@/app/actions";
 import { AISLES, type Person, type ShoppingItem } from "@/lib/types";
 import { formatQuantity } from "@/lib/units";
-import { Avatar } from "@/components/ui";
+import { Avatar } from "@/components/Avatar";
 import { AisleIcon, PlusIcon, TrashIcon } from "@/components/icons";
 
 type GroupBy = "aisle" | "recipe";

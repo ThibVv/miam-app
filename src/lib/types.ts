@@ -41,6 +41,10 @@ export interface Person {
   /** Ingrédients à éviter */
   dislikes: string[];
   position: number;
+  /** Photo de profil (stockage du foyer) */
+  avatar_url?: string | null;
+  /** Mange à la maison : une personne inactive ne compte plus dans les repas */
+  active?: boolean;
 }
 
 export interface Household {
@@ -177,6 +181,8 @@ export interface Criteria {
   usePantry: boolean;
   /** Cuisiner une seule fois les plats qui conviennent à tout le monde (absent = oui) */
   share?: boolean;
+  /** Repas hors de la maison cette semaine (resto, week-end ailleurs) : aucun plat n'y est prévu */
+  skipSlots?: { day: number; slot: "midi" | "soir" }[];
   /** Recettes en plus des repas : { "petit-dej": 1, "gouter": 1 } */
   extras: Partial<Record<Category, number>>;
 }

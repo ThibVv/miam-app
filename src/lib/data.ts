@@ -46,6 +46,9 @@ export const getContext = cache(async () => {
       burners: data.burners,
     } as Household,
     people,
+    /** Ceux qui mangent à la maison : eux seuls comptent dans les repas, les parts et la cuisine */
+    diners: people.filter((p) => p.active !== false),
+    email: (claims?.claims.email as string | undefined) ?? null,
   };
 });
 

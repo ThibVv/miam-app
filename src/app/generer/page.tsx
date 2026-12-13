@@ -10,10 +10,13 @@ export default async function GeneratePage({ searchParams }: PageProps<"/generer
   const { mode } = await searchParams;
   const manual = mode === "envie";
   // Seuls les tags et les compteurs : la page n'affiche aucune recette
-  const [{ people }, { tags, counts }, latest, pantry] = await Promise.all([getContext(), getRecipeFacets(), getLatestPlan(), getPantry()]);
+  // Seuls ceux qui mangent à la maison : une personne partie ne compte plus
+  const [{ diners: people }, { tags, counts }, latest, pantry] = await Promise.all([getContext(), getRecipeFacets(), getLatestPlan(), getPantry()]);
   const weekStart = upcomingMonday();
-  // On repart des critères de la dernière génération ; les envies par défaut viennent des préférences
-  const initial = criteriaFor(people, latest?.criteria);
+  // On repart des critères de la dernière génération ; les envies par défaut viennent des préférences.
+  // Les repas hors de la maison ne valent que pour leur semaine.
+  const sameWeek = latest?.week_start === weekStart;
+  const initial = { ...criteriaFor(people, latest?.criteria), skipSlots: sameWeek ? (latest?.criteria.skipSlots ?? []) : [] };
 
   // La semaine en cours de composition, pour savoir qui a déjà quels repas
   const current = latest?.week_start === weekStart ? latest : null;
@@ -48,7 +51,7 @@ export default async function GeneratePage({ searchParams }: PageProps<"/generer
       </div>
 
       {manual ? (
-        <MoodComposer people={people} weekStart={weekStart} occupied={occupied} inPlan={inPlan} hasPlan={!!current} />
+        <MoodComposer people={people} weekStart={weekStart} occupied={occupied} inPlan={inPlan} hasPlan={!!current} skip={current?.criteria.skipSlots ?? []} />
       ) : (
         <GenerateForm
           people={people}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BookIcon, CalendarIcon, CartIcon, DiceIcon, PotIcon } from "@/components/icons";
 import { NavGarland } from "@/components/festive/Decorations";
+import { Avatar } from "@/components/Avatar";
 
 const TABS = [
   { href: "/", label: "Semaine", Icon: CalendarIcon },
@@ -13,8 +14,9 @@ const TABS = [
   { href: "/prep", label: "Prep", Icon: PotIcon },
 ];
 
-export function BottomNav() {
+export function BottomNav({ me }: { me?: { name: string; color: string; avatar_url: string | null } }) {
   const pathname = usePathname();
+  const accountActive = pathname.startsWith("/compte");
   return (
     <nav
       aria-label="Navigation principale"
@@ -40,6 +42,16 @@ export function BottomNav() {
             </Link>
           );
         })}
+        <Link
+          href="/compte"
+          aria-current={accountActive ? "page" : undefined}
+          className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-1 text-[11px] transition-colors active:scale-95 ${accountActive ? "font-semibold text-brand" : "text-muted"}`}
+        >
+          <span className={`rounded-full transition-transform duration-200 ${accountActive ? "-translate-y-px scale-110 ring-2 ring-brand ring-offset-1" : ""}`}>
+            <Avatar person={me} size={24} />
+          </span>
+          Compte
+        </Link>
       </div>
     </nav>
   );

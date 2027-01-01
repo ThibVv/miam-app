@@ -5,7 +5,7 @@ import { Avatar } from "@/components/Avatar";
 import { BottomNav } from "@/components/BottomNav";
 import { WhatsNew } from "@/components/WhatsNew";
 import { FestiveTop } from "@/components/festive/Decorations";
-import { SnowOnOpen } from "@/components/festive/Snowfall";
+import { NewYearOpening } from "@/components/festive/Fireworks";
 
 export { Avatar };
 
@@ -20,7 +20,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
         {children}
       </main>
       <BottomNav me={me ? { name: me.name, color: me.color, avatar_url: me.avatar_url ?? null } : undefined} />
-      <SnowOnOpen />
+      <NewYearOpening />
       <WhatsNew />
     </>
   );

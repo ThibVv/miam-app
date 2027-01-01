@@ -2,13 +2,12 @@
 export type Station = string;
 export type Slot = "midi" | "soir" | "extra";
 export type Storage = "frigo" | "congelo";
-export type Category = "plat" | "petit-dej" | "gouter" | "noel";
+export type Category = "plat" | "petit-dej" | "gouter";
 
 export const CATEGORIES: { value: Category; label: string }[] = [
   { value: "plat", label: "Plat" },
   { value: "petit-dej", label: "Petit-déj" },
   { value: "gouter", label: "Goûter" },
-  { value: "noel", label: "Noël" },
 ];
 
 /** Catégories ajoutées « en plus » des repas de la semaine */
@@ -148,7 +147,7 @@ export interface PlanMeal {
   storage: Storage;
   /** Personnes qui mangent ce plat à ce créneau ; vide = tout le foyer (semaines d'avant ce champ) */
   eaters?: string[];
-  /** Parts voulues (Noël : 80 pièces, 8 convives) ; remplace le calcul par mangeur */
+  /** Parts voulues (80 pièces, 8 convives) ; remplace le calcul par mangeur */
   portions?: number | null;
 }
 

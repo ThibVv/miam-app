@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { getContext, getLatestPlan, getPantry, getRecipeFacets } from "@/lib/data";
+import { getContext, getLatestPlan, getPantry, getRecipeFacets, getRecipeSummaries } from "@/lib/data";
 import { criteriaFor } from "@/lib/planner/criteria";
+import { occupiedBy, plannedFor } from "@/lib/planner/week-state";
 import { formatWeekRange, upcomingMonday } from "@/lib/week";
 import { AppShell, PageHeader } from "@/components/ui";
 import { GenerateForm } from "./GenerateForm";
@@ -9,9 +10,15 @@ import { MoodComposer } from "./MoodComposer";
 export default async function GeneratePage({ searchParams }: PageProps<"/generer">) {
   const { mode } = await searchParams;
   const manual = mode === "envie";
-  // Seuls les tags et les compteurs : la page n'affiche aucune recette
+  // Les recettes (version légère) ne servent qu'à « Selon une envie » ; l'onglet automatique se contente des tags
   // Seuls ceux qui mangent à la maison : une personne partie ne compte plus
-  const [{ diners: people }, { tags, counts }, latest, pantry] = await Promise.all([getContext(), getRecipeFacets(), getLatestPlan(), getPantry()]);
+  const [{ diners: people }, { tags, counts }, latest, pantry, recipes] = await Promise.all([
+    getContext(),
+    getRecipeFacets(),
+    getLatestPlan(),
+    getPantry(),
+    manual ? getRecipeSummaries() : [],
+  ]);
   const weekStart = upcomingMonday();
   // On repart des critères de la dernière génération ; les envies par défaut viennent des préférences.
   // Les repas hors de la maison ne valent que pour leur semaine.
@@ -20,10 +27,7 @@ export default async function GeneratePage({ searchParams }: PageProps<"/generer
 
   // La semaine en cours de composition, pour savoir qui a déjà quels repas
   const current = latest?.week_start === weekStart ? latest : null;
-  const occupied = (current?.plan_meals ?? [])
-    .filter((m) => m.slot !== "extra")
-    .flatMap((m) => (m.eaters?.length ? m.eaters : people.map((p) => p.id)).map((personId) => ({ personId, day: m.day, slot: m.slot })));
-  const inPlan = [...new Set((current?.plan_meals ?? []).map((m) => m.recipe_id))];
+  const meals = current?.plan_meals ?? [];
 
   return (
     <AppShell>
@@ -51,7 +55,15 @@ export default async function GeneratePage({ searchParams }: PageProps<"/generer
       </div>
 
       {manual ? (
-        <MoodComposer people={people} weekStart={weekStart} occupied={occupied} inPlan={inPlan} hasPlan={!!current} skip={current?.criteria.skipSlots ?? []} />
+        <MoodComposer
+          recipes={recipes}
+          people={people}
+          weekStart={weekStart}
+          occupied={occupiedBy(meals, people)}
+          inPlan={plannedFor(meals, people)}
+          hasPlan={!!current}
+          skip={current?.criteria.skipSlots ?? []}
+        />
       ) : (
         <GenerateForm
           people={people}

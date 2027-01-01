@@ -13,7 +13,7 @@ export interface ShoppingLine {
 }
 
 /**
- * Parts d'un repas : celles demandées (Noël), sinon une par mangeur ; une ligne sans
+ * Parts d'un repas : celles demandées, sinon une par mangeur ; une ligne sans
  * mangeurs (semaines d'avant) nourrit tout le foyer.
  */
 export function partsOf(meal: PlanMeal, householdSize: number): number {

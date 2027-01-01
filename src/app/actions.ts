@@ -5,14 +5,13 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { getContext, getNoelPlan, getPantry, getPlanRecipes, getRecipeSummaries, getRecipes, getWeeksSinceEaten } from "@/lib/data";
+import { ARCHIVED, getContext, getPantry, getPlanRecipes, getRecipes, getWeeksSinceEaten } from "@/lib/data";
 import { STARTER_RECIPES } from "@/lib/starter-recipes";
 import { completeWeek, daysAfterCooking, freeSlotsOf, generatePlan, pickExtras, pickReplacement, placeChosen, type GenerateInput } from "@/lib/planner/generate";
 import { criteriaFor } from "@/lib/planner/criteria";
-import { searchByMood } from "@/lib/planner/mood";
-import { mentionsIngredient } from "@/lib/units";
 import { buildShoppingList, shoppingKey } from "@/lib/planner/shopping";
-import { guessAisle, parseRecipeFromHtml } from "@/lib/import/parse-recipe";
+import { guessAisle } from "@/lib/import/parse-recipe";
+import { readPage, type RecipeLink } from "@/lib/import/parse-page";
 import { fetchPublicPage } from "@/lib/import/fetch-page";
 import { findPhoto, photosAvailable } from "@/lib/images/photo";
 import type { Category, Criteria, PlanMeal, Recipe, RecipeChoice, RecipeDraft, ShoppingItem } from "@/lib/types";
@@ -311,13 +310,14 @@ export async function deleteRecipe(id: string) {
   redirect("/recettes");
 }
 
-export async function importRecipe(url: string): Promise<{ draft?: RecipeDraft; error?: string }> {
+/** Lit la recette d'une page web ; une page « menu » renvoie la liste de ses recettes, à choisir. */
+export async function importRecipe(pasted: string): Promise<{ draft?: RecipeDraft; links?: RecipeLink[]; error?: string }> {
   await getContext();
   try {
-    const html = await fetchPublicPage(url);
-    const draft = parseRecipeFromHtml(html, url);
-    if (!draft) return { error: "Aucune recette lisible sur cette page." };
-    return { draft };
+    const { html, url } = await fetchPublicPage(pasted);
+    const page = readPage(html, url);
+    if (!page.draft && !page.links) return { error: "Aucune recette lisible sur cette page. Copiez son texte et passez par « Coller un texte »." };
+    return page;
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Import impossible." };
   }
@@ -594,6 +594,7 @@ export async function recipeChoices(): Promise<RecipeChoice[]> {
     .from("recipes")
     .select("id, name, category, tags, servings, yield_label, prep_minutes, cook_minutes, fridge_days, freezable")
     .eq("household_id", household.id)
+    .neq("category", ARCHIVED)
     .order("name");
   return (data ?? []) as RecipeChoice[];
 }
@@ -662,48 +663,6 @@ export async function removeMeal(planId: string, mealId: string) {
 }
 
 // Composer sa semaine selon une envie -----------------------------------------
-
-export interface MoodResult {
-  id: string;
-  name: string;
-  category: Category;
-  tags: string[];
-  servings: number;
-  fridge_days: number;
-  freezable: boolean;
-  image_url: string | null;
-  reasons: string[];
-  /** Qui n'aime pas un de ses ingrédients, et lequel */
-  conflicts: { personId: string; word: string }[];
-}
-
-/** Recettes de la bibliothèque qui répondent à une envie écrite à la main. */
-export async function searchMood(query: string): Promise<{ understood: string[]; results: MoodResult[] }> {
-  const { diners: people } = await getContext();
-  // Noël a son propre espace : ses recettes ne se proposent pas pour la semaine
-  const recipes = (await getRecipeSummaries()).filter((r) => r.category !== "noel");
-  const { understood, matches } = searchByMood(query, recipes);
-  const byId = new Map(recipes.map((r) => [r.id, r]));
-  const results = matches.slice(0, 30).map((m) => {
-    const r = byId.get(m.id)!;
-    const conflicts = people.flatMap((p) =>
-      p.dislikes.filter((d) => r.recipe_ingredients.some((i) => mentionsIngredient(i.name, d))).map((word) => ({ personId: p.id, word })),
-    );
-    return {
-      id: r.id,
-      name: r.name,
-      category: r.category,
-      tags: r.tags,
-      servings: r.servings,
-      fridge_days: r.fridge_days,
-      freezable: r.freezable,
-      image_url: r.image_url,
-      reasons: m.reasons,
-      conflicts,
-    };
-  });
-  return { understood, results };
-}
 
 /**
  * Ajoute une recette à la semaine pour certaines personnes, `mealsEach` repas chacune.
@@ -791,88 +750,6 @@ export async function addShoppingItem(planId: string, name: string): Promise<Sho
 export async function removeShoppingItem(id: string) {
   const { supabase } = await getContext();
   await supabase.from("shopping_items").delete().eq("id", id);
-}
-
-// Noël ------------------------------------------------------------------------
-
-/** Le prochain Noël : celui de cette année, ou de l'année suivante passé le 26 décembre. */
-function nextChristmas(): string {
-  const now = new Date();
-  const year = now.getMonth() === 11 && now.getDate() > 26 ? now.getFullYear() + 1 : now.getFullYear();
-  return `${year}-12-24`;
-}
-
-type NoelPlan = LoadedPlan & { guests: number | null };
-
-async function ensureNoelPlan(): Promise<NoelPlan | null> {
-  const { supabase, household, diners: people, userId } = await getContext();
-  const existing = await getNoelPlan();
-  if (existing) return existing as unknown as NoelPlan;
-  const { data } = await supabase
-    .from("meal_plans")
-    .insert({ household_id: household.id, week_start: nextChristmas(), kind: "noel", guests: Math.max(people.length, 1), criteria: {}, created_by: userId })
-    .select("*, plan_meals(*)")
-    .single();
-  return (data as NoelPlan) ?? null;
-}
-
-/** Après chaque changement du menu de Noël : sa liste de courses à part se recalcule. */
-async function refreshNoel(planId: string) {
-  const { supabase } = await getContext();
-  const plan = await loadPlan(planId);
-  if (plan) await rebuildShopping(supabase, planId, plan.plan_meals, await planRecipesOf(plan.plan_meals));
-  revalidatePath("/", "layout");
-}
-
-/** Ajoute une recette au menu de Noël : une fournée pour les biscuits, une part par invité pour un plat. */
-export async function addNoelRecipe(recipeId: string): Promise<{ error?: string }> {
-  const { supabase, diners: people } = await getContext();
-  const plan = await ensureNoelPlan();
-  if (!plan) return { error: "Impossible de préparer Noël." };
-  if (plan.plan_meals.some((m) => m.recipe_id === recipeId)) return {};
-  const [recipe] = await getPlanRecipes([recipeId]);
-  if (!recipe) return { error: "Recette introuvable." };
-
-  const portions = recipe.yield_label ? recipe.servings : (plan.guests ?? Math.max(people.length, 1));
-  const { error } = await supabase
-    .from("plan_meals")
-    .insert({ plan_id: plan.id, recipe_id: recipeId, person_id: null, day: 0, slot: "extra", storage: "frigo", eaters: [], portions });
-  if (error) return { error: error.message };
-  await refreshNoel(plan.id);
-  return {};
-}
-
-export async function setNoelPortions(planId: string, mealId: string, portions: number) {
-  const { supabase } = await getContext();
-  await supabase.from("plan_meals").update({ portions: Math.max(1, Math.round(portions)) }).eq("id", mealId).eq("plan_id", planId);
-  await refreshNoel(planId);
-}
-
-export async function removeNoelRecipe(planId: string, mealId: string) {
-  const { supabase } = await getContext();
-  await supabase.from("plan_meals").delete().eq("id", mealId).eq("plan_id", planId);
-  await refreshNoel(planId);
-}
-
-/** Change le nombre d'invités : les plats (pas les fournées de biscuits) suivent. */
-export async function setNoelGuests(planId: string, guests: number) {
-  const { supabase } = await getContext();
-  const count = Math.max(1, Math.min(40, Math.round(guests)));
-  await supabase.from("meal_plans").update({ guests: count }).eq("id", planId);
-  const plan = await loadPlan(planId);
-  if (plan) {
-    const recipes = await planRecipesOf(plan.plan_meals);
-    const dishes = plan.plan_meals.filter((m) => !recipes.find((r) => r.id === m.recipe_id)?.yield_label);
-    await Promise.all(dishes.map((m) => supabase.from("plan_meals").update({ portions: count }).eq("id", m.id)));
-  }
-  await refreshNoel(planId);
-}
-
-export async function setNoelDate(planId: string, date: string) {
-  const { supabase } = await getContext();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
-  await supabase.from("meal_plans").update({ week_start: date }).eq("id", planId);
-  revalidatePath("/", "layout");
 }
 
 // Repas hors de la maison ----------------------------------------------------------

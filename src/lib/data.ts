@@ -1,8 +1,11 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { weeksBetween } from "@/lib/week";
-import type { Category, Household, MealPlan, PantryItem, Person, Recipe, RecipeSummary, ShoppingItem, Slot } from "@/lib/types";
+import { addDays, toIsoDate, upcomingMonday, weeksBetween } from "@/lib/week";
+import type { Category, Criteria, Household, MealPlan, PantryItem, Person, Recipe, RecipeSummary, ShoppingItem, Slot } from "@/lib/types";
+
+/** Les recettes de Noël restent en base, mises de côté : l'espace Noël a été retiré en janvier 2027. */
+export const ARCHIVED = "noel";
 
 const RECIPE_SELECT = "*, recipe_ingredients(*), recipe_steps(*)";
 
@@ -55,14 +58,14 @@ export const getContext = cache(async () => {
 /** Toute la bibliothèque, en entier : réservé à la génération, qui a besoin des étapes et des quantités. */
 export const getRecipes = cache(async (): Promise<Recipe[]> => {
   const { supabase, household } = await getContext();
-  const { data } = await supabase.from("recipes").select(RECIPE_SELECT).eq("household_id", household.id).order("name");
+  const { data } = await supabase.from("recipes").select(RECIPE_SELECT).eq("household_id", household.id).neq("category", ARCHIVED).order("name");
   return ((data ?? []) as Recipe[]).map(sortChildren);
 });
 
 /** La bibliothèque pour l'affichage en liste : ~10 fois plus léger que `getRecipes`. */
 export const getRecipeSummaries = cache(async (): Promise<RecipeSummary[]> => {
   const { supabase, household } = await getContext();
-  const { data } = await supabase.from("recipes").select(SUMMARY_SELECT).eq("household_id", household.id).order("name");
+  const { data } = await supabase.from("recipes").select(SUMMARY_SELECT).eq("household_id", household.id).neq("category", ARCHIVED).order("name");
   return (data ?? []) as unknown as RecipeSummary[];
 });
 
@@ -77,9 +80,9 @@ export async function getPlanRecipes(recipeIds: string[]): Promise<Recipe[]> {
 /** Tags disponibles et nombre de recettes par catégorie, sans rapatrier les recettes. */
 export const getRecipeFacets = cache(async (): Promise<{ tags: string[]; counts: Record<Category, number> }> => {
   const { supabase, household } = await getContext();
-  const { data } = await supabase.from("recipes").select("category, tags").eq("household_id", household.id);
+  const { data } = await supabase.from("recipes").select("category, tags").eq("household_id", household.id).neq("category", ARCHIVED);
   const rows = (data ?? []) as { category: Category; tags: string[] }[];
-  const counts = { plat: 0, "petit-dej": 0, gouter: 0, noel: 0 } as Record<Category, number>;
+  const counts = { plat: 0, "petit-dej": 0, gouter: 0 } as Record<Category, number>;
   const tags = new Set<string>();
   for (const r of rows) {
     counts[r.category] = (counts[r.category] ?? 0) + 1;
@@ -108,43 +111,34 @@ export async function getLatestPlan(): Promise<MealPlan | null> {
   return (data as MealPlan) ?? null;
 }
 
-/** Le planning de Noël le plus récent : ses recettes, ses invités, sa liste de courses à part. */
-export const getNoelPlan = cache(async (): Promise<(MealPlan & { guests: number | null }) | null> => {
-  const { supabase, household } = await getContext();
-  const { data } = await supabase
-    .from("meal_plans")
-    .select("*, plan_meals(*)")
-    .eq("household_id", household.id)
-    .eq("kind", "noel")
-    .order("week_start", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  return (data as MealPlan & { guests: number | null }) ?? null;
-});
-
 export interface WeekSlots {
-  planId: string;
+  /** Absent tant que la semaine n'existe pas : elle est créée au premier plat ajouté */
+  planId: string | null;
   weekStart: string;
-  meals: { id: string; day: number; slot: Slot; recipeName: string }[];
+  meals: { id: string; recipe_id: string; day: number; slot: Slot; eaters: string[] | null; recipeName: string }[];
+  /** Repas hors de la maison */
+  skip: { day: number; slot: "midi" | "soir" }[];
 }
 
 /** La semaine en cours, en version légère : ce qu'il faut pour proposer « Ajouter à la semaine ». */
-export const getWeekSlots = cache(async (): Promise<WeekSlots | null> => {
+export const getWeekSlots = cache(async (): Promise<WeekSlots> => {
   const { supabase, household } = await getContext();
   const { data } = await supabase
     .from("meal_plans")
-    .select("id, week_start, plan_meals(id, day, slot, recipes(name))")
+    .select("id, week_start, criteria, plan_meals(id, recipe_id, day, slot, eaters, recipes(name))")
     .eq("household_id", household.id)
     .eq("kind", "semaine")
     .order("week_start", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (!data) return null;
-  const meals = data.plan_meals as unknown as { id: string; day: number; slot: Slot; recipes: { name: string } | null }[];
+  // Une semaine terminée ne reçoit plus de plats : on passe à celle qui vient
+  if (!data || addDays(data.week_start, 4) < toIsoDate(new Date())) return { planId: null, weekStart: upcomingMonday(), meals: [], skip: [] };
+  const meals = data.plan_meals as unknown as (Omit<WeekSlots["meals"][number], "recipeName"> & { recipes: { name: string } | null })[];
   return {
     planId: data.id,
     weekStart: data.week_start,
-    meals: meals.map((m) => ({ id: m.id, day: m.day, slot: m.slot, recipeName: m.recipes?.name ?? "" })),
+    meals: meals.map(({ recipes, ...m }) => ({ ...m, recipeName: recipes?.name ?? "" })),
+    skip: (data.criteria as Criteria).skipSlots ?? [],
   };
 });
 

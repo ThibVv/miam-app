@@ -82,7 +82,9 @@ s'ajoutent sans rien casser.
   aliments, estimations assumées), `analyze.ts` en déduit les apports et les
   constats. Une recette aux quantités incomplètes n'affiche **aucun chiffre**.
 - `src/lib/import/` — lecture des fiches du Drive (`parse-text-recipe.ts`) et des
-  pages web en JSON-LD (`parse-recipe.ts`). `fetch-page.ts` protège du SSRF.
+  pages web : en JSON-LD (`parse-recipe.ts`), sinon dans le texte de l'article
+  (`parse-page.ts`, pour les blogs comme amandinecooking.com ; une page « menu »
+  renvoie la liste de ses recettes). `fetch-page.ts` protège du SSRF.
 - `src/lib/images/photo.ts` — recherche d'une photo chez Unsplash, enregistrée
   une fois sur la recette. Aucune requête pendant la navigation.
 - `src/app/actions.ts` — toutes les écritures passent par là.
@@ -93,6 +95,10 @@ s'ajoutent sans rien casser.
 
 ## État et limites connues
 
+- L'espace Noël a été retiré en janvier 2027. Ses recettes (`category = 'noel'`) et
+  ses plannings (`kind = 'noel'`) restent en base, filtrés par `ARCHIVED` dans `data.ts`.
+- `PageSkeleton` ne doit jamais appeler `getContext()` : le `loading.tsx` racine
+  s'affiche aussi devant `/connexion`, et la redirection tournerait en boucle.
 - Les photos Unsplash sont **approximatives** : l'index est anglophone, « dahl »
   ou « lasagnes » ne donnent rien et une requête peut renvoyer un plat voisin.
   Par défaut les recettes gardent leur vignette colorée ; la photo se choisit

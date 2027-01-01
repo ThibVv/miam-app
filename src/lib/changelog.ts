@@ -12,6 +12,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    id: "2027-01-01",
+    title: "Bonne année 2027 !",
+    items: [
+      "« Selon une envie » affiche maintenant toutes vos recettes : tapez un mot ou un ingrédient, la liste se réduit à chaque lettre, et les filtres (express, poisson, congélable…) font le reste.",
+      "Le « + » demande pour qui : touchez votre nom, et le plat n'est ajouté que pour vous. C'est pareil depuis la bibliothèque et la fiche d'une recette.",
+      "Import depuis un lien : les recettes d'Amandine Cooking se lisent enfin, et une page « menu de la semaine » propose la liste de ses recettes.",
+      "Noël est rangé : l'onglet et ses recettes ont disparu, place au feu d'artifice jusqu'au 15 janvier. Trop chargé ? Les décorations se coupent dans l'onglet Compte.",
+    ],
+  },
+  {
     id: "2026-12-13",
     title: "Votre compte et les repas dehors",
     items: [

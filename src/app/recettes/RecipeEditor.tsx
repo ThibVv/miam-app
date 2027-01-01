@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { importRecipe, saveRecipe } from "@/app/actions";
+import type { RecipeLink } from "@/lib/import/parse-page";
 import { AISLES, CATEGORIES, type Ingredient, type RecipeDraft, type Step } from "@/lib/types";
 import { EQUIPMENT, EQUIPMENT_BY_ID, STATION_CHOICES, stationLabel } from "@/lib/equipment";
 import { LIKE_TAGS } from "@/lib/tags";
@@ -75,6 +76,7 @@ export function RecipeEditor({ initial, id }: { initial?: RecipeDraft; id?: stri
   const [source, setSource] = useState<"none" | "text" | "url">(id ? "none" : "text");
   const [pasted, setPasted] = useState("");
   const [importUrl, setImportUrl] = useState("");
+  const [links, setLinks] = useState<RecipeLink[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -94,10 +96,12 @@ export function RecipeEditor({ initial, id }: { initial?: RecipeDraft; id?: stri
     load(parseTextRecipe(pasted, { category: draft.category }), "Recette lue : vérifiez les quantités et les étapes avant d'enregistrer.");
   }
 
-  function fromUrl() {
+  function fromUrl(link: string) {
     setMessage(null);
     startTransition(async () => {
-      const res = await importRecipe(importUrl);
+      const res = await importRecipe(link);
+      // Une page « menu de la semaine » : on choisit laquelle de ses recettes lire
+      if (res.links) return setLinks(res.links);
       if (res.error || !res.draft) return setMessage(res.error ?? "Import impossible.");
       load(res.draft, "Recette importée : vérifiez les étapes avant d'enregistrer.");
     });
@@ -199,12 +203,32 @@ export function RecipeEditor({ initial, id }: { initial?: RecipeDraft; id?: stri
           <section className="card flex flex-col gap-2 p-4">
             <label htmlFor="import-url" className="label">Lien d&apos;une recette (Marmiton, blog…)</label>
             <div className="flex gap-2">
-              <input id="import-url" type="url" value={importUrl} onChange={(e) => setImportUrl(e.target.value)} placeholder="https://…" className="field" />
-              <button type="button" onClick={fromUrl} disabled={pending || !importUrl} className="btn-secondary shrink-0">
+              <input id="import-url" inputMode="url" autoCapitalize="none" value={importUrl} onChange={(e) => setImportUrl(e.target.value)} placeholder="https://…" className="field" />
+              <button type="button" onClick={() => fromUrl(importUrl)} disabled={pending || !importUrl.trim()} className="btn-secondary shrink-0">
                 <LinkIcon size={18} />
-                Lire
+                {pending ? "Lecture…" : "Lire"}
               </button>
             </div>
+            {links.length > 0 && (
+              <div className="mt-1 flex flex-col gap-1.5">
+                <p role="status" className="text-sm font-semibold">
+                  Cette page présente {links.length} recettes : laquelle importer ?
+                </p>
+                {links.map((l) => (
+                  <button
+                    key={l.url}
+                    type="button"
+                    disabled={pending}
+                    onClick={() => fromUrl(l.url)}
+                    className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-line px-3 py-2 text-left text-sm font-medium hover:bg-chip disabled:opacity-50"
+                  >
+                    {l.name}
+                    <span aria-hidden className="text-brand">›</span>
+                  </button>
+                ))}
+                <p className="text-xs text-muted">Une à la fois. Après l&apos;enregistrement, recollez le même lien pour la suivante.</p>
+              </div>
+            )}
           </section>
         )}
 
@@ -217,7 +241,7 @@ export function RecipeEditor({ initial, id }: { initial?: RecipeDraft; id?: stri
             <input id="name" value={draft.name} onChange={(e) => set("name", e.target.value)} className="field text-base font-semibold" />
           </div>
 
-          <div role="radiogroup" aria-label="Catégorie" className="grid grid-cols-4 gap-1">
+          <div role="radiogroup" aria-label="Catégorie" className="grid grid-cols-3 gap-1">
             {CATEGORIES.map((c) => (
               <button
                 type="button"

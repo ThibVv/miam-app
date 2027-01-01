@@ -42,6 +42,7 @@ export function guessStation(text: string): Station {
   const main = t
     .replace(/\(.*?\)/g, "")
     .replace(/si (tu utilises|vous utilisez)[^.]*\./g, "")
+    .replace(/ ou (faire )?(cuire |cuisson )?au (cookeo|multicuiseur|air ?fryer)[^.]*/g, "")
     .replace(/papier (de )?cuisson|dore[rz]? au pinceau|badigeonne[rz]?/g, "");
   for (const [station, re] of APPLIANCE_STATIONS) if (re.test(main)) return station;
   if (/(\bfour\b|enfourne|gratin|rôti|roti|préchauff|prechauff|th\.\s?\d)/.test(main)) return "four";
@@ -175,6 +176,12 @@ function textOf(node: unknown): string[] {
   return [];
 }
 
+const NAMED_ENTITIES: Record<string, string> = {
+  eacute: "é", egrave: "è", ecirc: "ê", euml: "ë", agrave: "à", acirc: "â", ccedil: "ç", icirc: "î", iuml: "ï", ocirc: "ô", ugrave: "ù", ucirc: "û",
+  Eacute: "É", Egrave: "È", Agrave: "À", Ccedil: "Ç", oelig: "œ", OElig: "Œ", rsquo: "’", lsquo: "‘", ldquo: "“", rdquo: "”", laquo: "«", raquo: "»",
+  hellip: "…", ndash: "–", mdash: "—", deg: "°", frac12: "½", frac14: "¼", frac34: "¾", times: "×", bull: "•", euro: "€",
+};
+
 function findRecipeNode(data: unknown): Record<string, unknown> | null {
   if (!data || typeof data !== "object") return null;
   if (Array.isArray(data)) {
@@ -191,7 +198,7 @@ function findRecipeNode(data: unknown): Record<string, unknown> | null {
   return null;
 }
 
-function decodeEntities(s: string) {
+export function decodeEntities(s: string) {
   return s
     .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
@@ -199,7 +206,9 @@ function decodeEntities(s: string) {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&nbsp;/g, " ")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+    .replace(/&([a-z]+);/gi, (all, n) => NAMED_ENTITIES[n] ?? all)
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
 }
 
 /** Lit la recette décrite en JSON-LD schema.org dans une page web. */

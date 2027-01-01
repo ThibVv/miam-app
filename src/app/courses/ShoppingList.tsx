@@ -15,14 +15,11 @@ export function ShoppingList({
   initialItems,
   people,
   userId,
-  noel = false,
 }: {
   planId: string;
   initialItems: ShoppingItem[];
   people: Person[];
   userId: string;
-  /** La liste de Noël : à part, chaque article avec son flocon */
-  noel?: boolean;
 }) {
   const [items, setItems] = useState(initialItems);
   const [groupBy, setGroupBy] = useState<GroupBy>("aisle");
@@ -86,7 +83,7 @@ export function ShoppingList({
   async function copyAsText() {
     const text = groups.map(([g, list]) => `${g}\n${list.map((i) => `- ${i.name}${i.quantity != null ? ` : ${formatQuantity(i.quantity, i.unit)}` : ""}`).join("\n")}`).join("\n\n");
     try {
-      if (navigator.share) await navigator.share({ title: noel ? "Courses de Noël" : "Courses", text });
+      if (navigator.share) await navigator.share({ title: "Courses", text });
       else {
         await navigator.clipboard.writeText(text);
         setCopied(true);
@@ -103,8 +100,8 @@ export function ShoppingList({
       <div key={key} className="flex min-h-[50px] items-center gap-3 border-b border-line-soft last:border-0">
         <label className="flex min-h-[50px] min-w-0 flex-1 cursor-pointer items-center gap-2.5">
           <input type="checkbox" checked={item.checked} onChange={() => toggle(item)} className="size-[22px] shrink-0" />
-          <span aria-hidden className={`shrink-0 transition-colors ${item.checked ? "text-[#c2c9c4]" : noel ? "text-freeze" : "text-muted"}`}>
-            {noel ? <span className="text-base leading-none">❄</span> : <AisleIcon aisle={item.aisle} size={18} />}
+          <span aria-hidden className={`shrink-0 transition-colors ${item.checked ? "text-[#c2c9c4]" : "text-muted"}`}>
+            <AisleIcon aisle={item.aisle} size={18} />
           </span>
           <span className="flex min-w-0 flex-1 flex-col">
             <span className={`text-[15px] font-medium ${item.checked ? "text-[#6b746e] line-through" : ""}`}>{item.name}</span>
@@ -132,7 +129,7 @@ export function ShoppingList({
 
   return (
     <>
-      <div className={`card flex flex-col gap-2 rounded-[14px] px-3.5 py-3 ${noel ? "border-freeze/30 bg-freeze-soft" : ""}`}>
+      <div className="card flex flex-col gap-2 rounded-[14px] px-3.5 py-3">
         <div className="flex justify-between text-sm">
           <span className="font-semibold">
             {todo.length ? `${todo.length} article${todo.length > 1 ? "s" : ""} à acheter` : "Tout est dans le panier"}
@@ -142,9 +139,9 @@ export function ShoppingList({
           </button>
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-[#e4e7e1]">
-          <div className={`h-full rounded-full transition-all ${noel ? "bg-freeze" : "bg-brand"}`} style={{ width: `${items.length ? (done.length / items.length) * 100 : 0}%` }} />
+          <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${items.length ? (done.length / items.length) * 100 : 0}%` }} />
         </div>
-        {!noel && <span className="text-xs text-muted">Synchronisée en direct entre vos téléphones</span>}
+        <span className="text-xs text-muted">Synchronisée en direct entre vos téléphones</span>
       </div>
 
       {adding ? (
@@ -166,7 +163,7 @@ export function ShoppingList({
             onChange={(e) => setNewItem(e.target.value)}
             onBlur={() => !newItem.trim() && setAdding(false)}
             enterKeyHint="done"
-            placeholder={noel ? "Papier cadeau, bougies…" : "Éponges, lessive, pommes…"}
+            placeholder="Éponges, lessive, pommes…"
             className="field"
           />
           <button type="submit" className="btn-primary shrink-0 px-4">
@@ -180,20 +177,18 @@ export function ShoppingList({
         </button>
       )}
 
-      {!noel && (
-        <div role="group" aria-label="Regrouper par" className="grid grid-cols-2 gap-1 rounded-xl bg-[#e4e7e1] p-1">
-          {(["aisle", "recipe"] as const).map((g) => (
-            <button
-              key={g}
-              aria-pressed={groupBy === g}
-              onClick={() => setGroupBy(g)}
-              className={`min-h-10 rounded-[9px] text-sm ${groupBy === g ? "bg-surface font-semibold" : "font-medium text-ink-2"}`}
-            >
-              {g === "aisle" ? "Par rayon" : "Par recette"}
-            </button>
-          ))}
-        </div>
-      )}
+      <div role="group" aria-label="Regrouper par" className="grid grid-cols-2 gap-1 rounded-xl bg-[#e4e7e1] p-1">
+        {(["aisle", "recipe"] as const).map((g) => (
+          <button
+            key={g}
+            aria-pressed={groupBy === g}
+            onClick={() => setGroupBy(g)}
+            className={`min-h-10 rounded-[9px] text-sm ${groupBy === g ? "bg-surface font-semibold" : "font-medium text-ink-2"}`}
+          >
+            {g === "aisle" ? "Par rayon" : "Par recette"}
+          </button>
+        ))}
+      </div>
 
       {groups.map(([group, list]) => (
         <section key={group} className="flex flex-col gap-1.5">

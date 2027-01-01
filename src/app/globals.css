@@ -66,32 +66,24 @@ input[type="range"] {
   }
 }
 
-/* Noël : la neige tombe en dérivant, les boules se balancent, les ampoules clignotent */
-@keyframes snow-fall {
-  from {
-    transform: translate3d(0, -5vh, 0) rotate(0deg);
-  }
-  to {
-    transform: translate3d(var(--drift, 0px), 105vh, 0) rotate(220deg);
-  }
-}
-
-@keyframes snow-fade {
+/* Nouvel An : la nuit tombe le temps du feu d'artifice, les médaillons se balancent, les étoiles scintillent */
+@keyframes new-year-night {
   0%,
-  70% {
-    opacity: 1;
-  }
   100% {
     opacity: 0;
   }
+  12%,
+  75% {
+    opacity: 1;
+  }
 }
 
-@keyframes bauble-swing {
+@keyframes pendulum {
   from {
-    transform: rotate(-7deg);
+    transform: rotate(-6deg);
   }
   to {
-    transform: rotate(7deg);
+    transform: rotate(6deg);
   }
 }
 

@@ -2,14 +2,18 @@
 
 import { useSyncExternalStore } from "react";
 
-/** Réglage par téléphone : « off » coupe les décorations de Noël. */
+/** Réglage par téléphone : « off » coupe les décorations. Nom gardé de Noël, pour que ceux qui les avaient coupées restent tranquilles. */
 const PREF_KEY = "decorations-noel";
 const CHANGE_EVENT = "decorations-noel-change";
 
-/** De novembre à l'Épiphanie : le temps des bredele et des marchés de Noël. */
-export function inChristmasSeason(d = new Date()) {
-  const month = d.getMonth();
-  return month === 10 || month === 11 || (month === 0 && d.getDate() <= 6);
+/** Du lendemain des fêtes de Noël à la mi-janvier : le temps de se souhaiter la bonne année. */
+export function inNewYearSeason(d = new Date()) {
+  return (d.getMonth() === 11 && d.getDate() >= 27) || (d.getMonth() === 0 && d.getDate() <= 15);
+}
+
+/** L'année fêtée : celle qui arrive en décembre, celle qui commence en janvier. */
+export function newYear(d = new Date()) {
+  return d.getMonth() === 11 ? d.getFullYear() + 1 : d.getFullYear();
 }
 
 function readPref(): boolean {
@@ -33,12 +37,12 @@ function subscribe(onChange: () => void) {
 export function useFestive(): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => inChristmasSeason() && readPref(),
+    () => inNewYearSeason() && readPref(),
     () => false,
   );
 }
 
-/** Le réglage lui-même, pour l'interrupteur de la page Foyer. */
+/** Le réglage lui-même, pour l'interrupteur de la page Compte. */
 export function useFestivePref(): boolean {
   return useSyncExternalStore(subscribe, readPref, () => true);
 }

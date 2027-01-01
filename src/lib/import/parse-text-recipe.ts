@@ -196,6 +196,17 @@ export function parseTextRecipe(raw: string, options: ParseTextOptions = {}): Re
       }
     }
   }
+  // « Faire cuire sous pression », « en mode dorer » : c'est dans le Cookeo, même quand l'étape ne le nomme pas
+  if (appliance === "multicuiseur" || /cookeo|multicuiseur/i.test(title)) {
+    for (const s of steps) {
+      // « Une fois la cuisson sous pression terminée, ajouter… » n'est plus une cuisson sous pression
+      const pressure = /sous pression/i.test(s.text) && !/une fois la cuisson/i.test(s.text);
+      if (["plaque", "plan", "multicuiseur"].includes(s.station) && (pressure || /mode (dorer|rissol|mijot)/i.test(s.text))) {
+        s.station = "multicuiseur";
+        s.hands_busy = !pressure;
+      }
+    }
+  }
   if (steps.some((s) => s.station === "four")) equipment.add("four");
   if (steps.some((s) => s.station === "plaque")) equipment.add("plaque");
   for (const s of steps) if (!["plan", "plaque", "four", "repos"].includes(s.station)) equipment.add(s.station);

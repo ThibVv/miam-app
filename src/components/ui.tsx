@@ -5,7 +5,7 @@ import { Avatar } from "@/components/Avatar";
 import { BottomNav } from "@/components/BottomNav";
 import { WhatsNew } from "@/components/WhatsNew";
 import { FestiveTop } from "@/components/festive/Decorations";
-import { SnowOnOpen } from "@/components/festive/Snowfall";
+import { NewYearOpening } from "@/components/festive/Fireworks";
 
 export { Avatar };
 
@@ -20,7 +20,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
         {children}
       </main>
       <BottomNav me={me ? { name: me.name, color: me.color, avatar_url: me.avatar_url ?? null } : undefined} />
-      <SnowOnOpen />
+      <NewYearOpening />
       <WhatsNew />
     </>
   );
@@ -58,21 +58,28 @@ export function Skeleton({ className = "" }: { className?: string }) {
 /**
  * Squelette d'une page : la navigation et le titre restent en place,
  * seul le contenu est remplacé — le changement d'onglet paraît immédiat.
+ *
+ * Il ne lit surtout pas le compte : il s'affiche aussi devant /connexion et /foyer/nouveau,
+ * où `getContext` redirige… vers ces mêmes pages, en boucle.
  */
 export function PageSkeleton({ title, cards = 4, height = "h-20" }: { title: string; cards?: number; height?: string }) {
   return (
-    <AppShell>
-      <header className="flex flex-col gap-1.5">
-        <Skeleton className="h-3.5 w-28" />
-        <h1 className="font-display text-[30px] leading-tight font-bold tracking-[-0.5px] text-[#c9cfc8]">{title}</h1>
-      </header>
-      <span className="sr-only" role="status">
-        Chargement…
-      </span>
-      {Array.from({ length: cards }, (_, i) => (
-        <Skeleton key={i} className={`${height} rounded-[14px]`} />
-      ))}
-    </AppShell>
+    <>
+      <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-3.5 px-5 pt-6 pb-28">
+        <FestiveTop />
+        <header className="flex flex-col gap-1.5">
+          <Skeleton className="h-3.5 w-28" />
+          <h1 className="font-display text-[30px] leading-tight font-bold tracking-[-0.5px] text-[#c9cfc8]">{title}</h1>
+        </header>
+        <span className="sr-only" role="status">
+          Chargement…
+        </span>
+        {Array.from({ length: cards }, (_, i) => (
+          <Skeleton key={i} className={`${height} rounded-[14px]`} />
+        ))}
+      </main>
+      <BottomNav />
+    </>
   );
 }
 

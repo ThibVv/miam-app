@@ -29,7 +29,7 @@ function groups(ingredients: Ingredient[]) {
 
 export default async function RecipePage({ params }: PageProps<"/recettes/[id]">) {
   const { id } = await params;
-  const [{ people, household }, recipe, week] = await Promise.all([getContext(), getRecipe(id), getWeekSlots()]);
+  const [{ people, diners, household }, recipe, week] = await Promise.all([getContext(), getRecipe(id), getWeekSlots()]);
   if (!recipe) notFound();
   const author = people.find((p) => p.user_id && p.user_id === recipe.author_id);
   const missing = recipe.equipment.filter((e) => !hasEquipmentFor([e], household.equipment));
@@ -84,7 +84,7 @@ export default async function RecipePage({ params }: PageProps<"/recettes/[id]">
         </div>
       </header>
 
-      <AddToWeekButton recipeId={id} recipeName={recipe.name} category={recipe.category} week={week} />
+      <AddToWeekButton recipe={recipe} people={diners} week={week} />
 
       <NutritionCard nutrition={recipeNutrition(recipe)} portionLabel={recipe.yield_label ? "par part" : "par portion"} />
 
